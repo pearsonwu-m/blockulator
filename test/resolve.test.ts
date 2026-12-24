@@ -3,6 +3,7 @@ import { ITEMS, WOODS } from "../src/engine/catalog";
 import { inStacks } from "../src/engine/format";
 import { parsePlan } from "../src/engine/parse";
 import { resolve } from "../src/engine/resolve";
+import { hint } from "../src/engine/source";
 
 const gather = (text: string, stonecutter = true) => {
   const { totals, wood } = parsePlan(text);
@@ -79,4 +80,32 @@ test("stacks and chests", () => {
   expect(inStacks(64, "oak_log")).toBe("1 stack");
   expect(inStacks(1728 * 2 + 65, "oak_log")).toBe("2 chests + 1 stack + 1");
   expect(inStacks(40, "snowball")).toBe("2 stacks + 8");
+});
+
+describe("where things come from", () => {
+  test("everything gathered belongs to a group", () => {
+    for (const [id, item] of Object.entries(ITEMS)) expect(Boolean(item.make) !== Boolean(item.from), id).toBe(true);
+  });
+
+  test("mob counts use the average drop", () => {
+    expect(hint("bone", 80)).toBe("kill about 80 skeletons"); // 0 to 2 each
+    expect(hint("blaze_rod", 6)).toBe("kill about 12 blazes"); // 0 or 1
+    expect(hint("wither_skeleton_skull", 3)).toBe("kill about 120 wither skeletons"); // 1 in 40
+    expect(hint("white_wool", 9)).toBe("shear about 5 sheep"); // 1 to 3
+    expect(hint("ender_pearl", 8)).toBe("kill about 16 endermen");
+    expect(hint("leather", 1)).toBe("kill about 1 cow");
+    expect(hint("leather", 0)).toBe("from cows");
+    expect(hint("sugar_cane", 9)).toBe("beside water");
+    expect(hint("cobblestone", 9)).toBe("");
+  });
+
+  test("golems are built from blocks, other mobs are brought", () => {
+    // 4 blocks of iron = 36 ingots
+    expect(gather("1 iron golem")).toEqual({ raw_iron: 36, pumpkin: 1, fuel: 5 });
+    expect(gather("4 cows")).toEqual({ "mob/cow": 4, fuel: 0 });
+  });
+
+  test("a bookshelf needs a cow and sugar cane", () => {
+    expect(gather("1 bookshelf")).toEqual({ sugar_cane: 9, leather: 3, oak_log: 2, fuel: 0 });
+  });
 });

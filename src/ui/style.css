@@ -78,37 +78,15 @@ ol {
 
 .title-block {
   grid-column: 1 / -1;
-  display: flex;
-  align-items: stretch;
-  border-bottom: 2px solid var(--ink);
-}
-.name {
-  flex: 1;
   padding: 22px 24px 20px;
-  align-self: center;
+  border-bottom: 2px solid var(--ink);
 }
 h1 {
   font: 46px/1 "Routed Gothic Wide", "Avenir Next", sans-serif;
 }
-.name p {
+.title-block p {
   margin-top: 10px;
   color: var(--faded);
-}
-.scale {
-  display: flex;
-}
-.scale li {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 20px;
-  border-left: 1px solid var(--ink);
-}
-.scale span {
-  display: block;
-  color: var(--faded);
-  font-size: 16px;
-  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------- build plan */
@@ -216,87 +194,111 @@ h3 {
   color: var(--faded);
 }
 
-.materials {
+/* Tick, name, need, have, left. The heads and every row share these columns. */
+.heads,
+.row {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  grid-auto-flow: dense;
-  gap: 1px;
-  background: var(--sheet);
-  border-bottom: 1px solid var(--ink);
-  overflow: hidden;
+  grid-template-columns: 22px minmax(0, 1fr) 64px 168px 132px;
+  column-gap: 14px;
+  align-items: center;
+  padding: 0 24px;
 }
-.materials li {
-  display: flex;
-  flex-direction: column;
-  outline: 1px solid var(--ink);
-  overflow: hidden;
-}
-.materials svg {
-  display: block;
-  width: 100%;
-  flex: 1;
-  min-height: 0;
-  padding: 16px;
-  overflow: visible;
-}
-.materials .lead {
-  grid-column: span 2;
-  grid-row: span 2;
-}
-.words {
-  position: relative;
-  background: var(--sheet);
-  border-top: 1px solid var(--ink);
-  padding: 10px 16px 12px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-content: center;
-  column-gap: 12px;
-  min-height: 72px;
-}
-.count {
-  font: 24px/1.2 "Routed Gothic Wide", "Avenir Next", sans-serif;
-  grid-row: span 2;
-  align-self: center;
-}
-.stacks {
+.heads {
+  padding-top: 12px;
   color: var(--faded);
   font-size: 16px;
-  grid-column: 1;
 }
-.stacks:empty {
-  display: none;
+.heads span:first-child {
+  grid-column: 3;
+  text-align: right;
 }
-.lead h3 {
-  font-size: 24px;
+.heads span:nth-child(2) {
+  text-align: center;
 }
-.lead .count {
-  font-size: 46px;
+.heads span:last-child {
+  text-align: right;
 }
-.lead .stacks {
-  font-size: 18px;
+#materials h3 {
+  padding: 16px 24px 8px;
+  font: 19px/1.2 "Routed Gothic Wide", "Avenir Next", sans-serif;
+  border-bottom: 1px solid var(--ink);
 }
-.materials .empty {
-  grid-column: 1 / -1;
-  padding: 48px 24px;
+#materials section:first-child h3 {
+  padding-top: 0;
+  margin-top: -20px;
+}
+#materials {
+  border-bottom: 1px solid var(--ink);
+}
+.row {
+  min-height: 65px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.row + .row {
+  border-top: 1px solid var(--guide);
+}
+.how,
+.left span {
+  display: block;
+  color: var(--faded);
+  font-size: 16px;
+}
+.need,
+.left {
+  text-align: right;
+}
+.left strong {
+  display: block;
+  font: 24px/1.15 "Routed Gothic Wide", "Avenir Next", sans-serif;
+}
+.have {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  border: 1px solid var(--ink);
+  height: 38px;
+}
+.have button {
+  padding: 0;
+  text-decoration: none;
+}
+.have button:hover {
+  background: var(--film);
+}
+.have input {
+  width: 100%;
+  min-width: 0;
+  border: solid var(--guide);
+  border-width: 0 1px;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+}
+.have input::placeholder {
+  color: var(--faded);
+  opacity: 0.7;
+}
+.done .words label {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.done .words,
+.done .need,
+.done .left {
+  opacity: 0.6;
+}
+.empty {
+  padding: 40px 24px;
   color: var(--faded);
 }
-
-.paper {
-  fill: none;
-  stroke: var(--guide);
-  stroke-width: 0.6;
+#done {
+  color: var(--faded);
+  margin-right: auto;
 }
-.edge {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1;
-  stroke-linejoin: round;
-}
-.hatches {
-  position: absolute;
-  width: 0;
-  height: 0;
+.gather h2 {
+  margin-right: 0;
 }
 
 summary {
@@ -351,8 +353,9 @@ label {
   cursor: pointer;
 }
 input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
   accent-color: var(--ink);
 }
 :focus-visible {
@@ -374,20 +377,6 @@ footer {
 
 /* ----------------------------------------------------------- small sheets */
 
-@media (max-width: 1100px) {
-  .title-block {
-    flex-direction: column;
-  }
-  .name {
-    align-self: stretch;
-  }
-  .scale {
-    border-top: 1px solid var(--ink);
-  }
-  .scale li:first-child {
-    border-left: 0;
-  }
-}
 @media (max-width: 860px) {
   .sheet {
     grid-template-columns: minmax(0, 1fr);
@@ -408,30 +397,25 @@ footer {
   h1 {
     font-size: 34px;
   }
-  .name,
+  .title-block,
   .bar,
   .formats,
   .unread,
   .notes,
+  #materials h3,
   summary,
   footer {
     padding-left: 14px;
     padding-right: 14px;
   }
   .bar {
-    gap: 14px;
+    gap: 6px 14px;
     flex-wrap: wrap;
   }
-  .scale li {
-    flex: 1 1 0;
-    flex-direction: column;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 6px;
-    text-align: center;
-  }
-  .scale span {
-    font-size: 14px;
+  /* Copy sits beside the title, the other two go below. */
+  .gather .bar label,
+  #reset {
+    order: 1;
   }
   textarea {
     padding: 0 8px 0 14px;
@@ -439,19 +423,36 @@ footer {
   #readings li {
     padding: 0 10px 0 8px;
   }
-  .materials {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Name and what's left on top, the amount you have underneath. */
+  .heads {
+    display: none;
+  }
+  #materials section:first-child h3 {
+    margin-top: 16px;
+  }
+  .row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 8px;
+    padding: 12px 14px;
   }
   .words {
-    grid-template-columns: 1fr;
-    align-content: start;
-    padding: 8px 12px 10px;
+    grid-area: 1 / 2;
   }
-  .count {
-    grid-row: auto;
+  .left {
+    grid-area: 1 / 3;
   }
-  .lead .count {
-    font-size: 36px;
+  .have {
+    grid-area: 2 / 2;
+    max-width: 190px;
+    height: 42px;
+  }
+  .need {
+    grid-area: 2 / 3;
+    color: var(--faded);
+  }
+  .need::before {
+    content: "of ";
   }
   .scroll {
     padding: 0 14px 20px;

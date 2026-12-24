@@ -1,6 +1,6 @@
 import data from "../data/items.json";
 
-export type How = "craft" | "cut" | "smelt" | "smith" | "wet" | "strip" | "dry" | "age" | "dig" | "shear" | "fill";
+export type How = "craft" | "cut" | "smelt" | "smith" | "wet" | "strip" | "dry" | "age" | "dig" | "shear" | "fill" | "build";
 
 export interface Recipe {
   how: How;
@@ -8,11 +8,7 @@ export interface Recipe {
   needs: Record<string, number>;
 }
 
-export interface Look {
-  hatch: "wood" | "leaf" | "sand" | "metal" | "glass" | "stone";
-  colours: string[]; // top, then side when it differs
-  loose?: 1; // an item rather than a full block
-}
+export type Source = "mine" | "chop" | "forage" | "mobs" | "find";
 
 export interface Item {
   name: string;
@@ -20,7 +16,10 @@ export interface Item {
   block?: 1;
   make?: Recipe;
   cut?: Recipe; // with a stonecutter, when that is no dearer
-  look?: Look; // only for things you gather
+  // Only for things you gather:
+  from?: Source;
+  mob?: { act: "kill" | "shear" | "brush"; mob: string; each: number }; // average per mob
+  where?: string;
 }
 
 export const VERSION = data.version;

@@ -17,10 +17,11 @@ export function key(text: string): string {
 
 function singular(word: string): string {
   if (word.length < 4 || /(ss|us|is)$/.test(word)) return word;
-  if (word === "cookies") return "cookie";
+  if (/^(cookies|zombies)$/.test(word)) return word.slice(0, -1);
+  if (word === "endermen") return "enderman";
   if (/axes$/.test(word)) return word.slice(0, -1);
   if (/ies$/.test(word)) return `${word.slice(0, -3)}y`;
-  if (/(eaves|elves)$/.test(word)) return `${word.slice(0, -3)}f`;
+  if (/(eaves|elves|olves)$/.test(word)) return `${word.slice(0, -3)}f`;
   if (/(ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2);
   return word.replace(/s$/, "");
 }
@@ -52,6 +53,12 @@ const ALIASES: Record<string, string> = {
   "wood slab": "*_slab",
   sign: "*_sign",
   leaf: "*_leaves",
+  mushroom: "brown_mushroom",
+  seed: "wheat_seeds",
+  berry: "sweet_berries",
+  honey: "honey_bottle",
+  pearl: "ender_pearl",
+  golem: "mob/iron_golem",
   redstone: "redstone",
   lapis: "lapis_lazuli",
   iron: "iron_ingot",
@@ -71,13 +78,21 @@ function put(k: string, id: string) {
   const taken = loose.get(k);
   if (!taken || (!ITEMS[taken]!.block && ITEMS[id]!.block)) loose.set(k, id);
 }
+const isMob = (id: string) => id.startsWith("mob/");
 for (const [id, { name }] of Object.entries(ITEMS)) {
+  if (isMob(id)) continue;
   const plain = name.toLowerCase();
   if (!exact.has(plain) || ITEMS[id]!.block) exact.set(plain, id);
   put(key(name), id);
-  put(key(id), id);
   const blockOf = name.match(/^Block of (.+)$/);
   if (blockOf) put(key(`${blockOf[1]} block`), id);
+}
+// "4 chickens" are birds and "4 raw chicken" is meat. "Cod" and "salmon" stay fish to eat.
+for (const [id, { name }] of Object.entries(ITEMS)) {
+  if (isMob(id) && !/^(cod|salmon)$/i.test(name) && !loose.has(key(name))) loose.set(key(name), id);
+}
+for (const id of Object.keys(ITEMS)) {
+  if (!isMob(id) && !loose.has(key(id))) loose.set(key(id), id);
 }
 
 const alias = (k: string) => (Object.hasOwn(ALIASES, k) ? ALIASES[k] : undefined);

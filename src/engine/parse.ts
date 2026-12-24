@@ -146,7 +146,7 @@ function readPart(text: string): Entry | string | undefined {
 function unknown(name: string, line: string): Reading {
   // "3 beds" needs a colour: beds, wool, concrete and glass come in sixteen.
   const colourless = name && findItem(`white ${name}`);
-  const reason = colourless ? "Which colour?" : "Block not known";
+  const reason = colourless ? "Which colour?" : "Name not known";
   const label = colourless ? item(colourless).name : suggest(name);
   const at = name ? line.toLowerCase().indexOf(name.toLowerCase()) : -1;
   if (!label || at < 0) return { kind: "unread", reason };

@@ -1,8 +1,8 @@
-import { item, VERSION, type How, type Look } from "../engine/catalog";
-import { inStacks, pieces } from "../engine/format";
+import { item, stackSize, VERSION, type How } from "../engine/catalog";
+import { inStacks } from "../engine/format";
 import { parsePlan, type Reading } from "../engine/parse";
 import { resolve, type Result, type Step } from "../engine/resolve";
-import { draw, hatches } from "./draw";
+import { GROUPS, hint } from "../engine/source";
 
 const SAMPLE = `# Lakeside cottage
 
@@ -17,6 +17,9 @@ Roof: 3 stacks + 20 spruce stairs
 - 6 lanterns
 - 2 chests
 - 1 campfire
+- 9 bookshelves
+- 1 red bed
+- 2 cows
 `;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -51,6 +54,103 @@ const store = {
 
 let result: Result;
 
+// ------------------------------------------------------- what you already have
+
+const FUEL = "fuel"; // coal to burn, kept apart from coal to craft with
+const itemOf = (key: string) => (key === FUEL ? "coal" : key);
+const nameOf = (key: string) => (key === FUEL ? "Coal for fuel" : item(key).name);
+
+const have = new Map<string, number>();
+try {
+  for (const [key, n] of Object.entries(JSON.parse(store.get("have") ?? "{}"))) {
+    if (typeof n === "number" && n > 0) have.set(key, n);
+  }
+} catch {
+  // Unreadable, so start from nothing.
+}
+
+interface Row {
+  key: string;
+  need: number;
+  node: HTMLElement;
+  paint: () => void;
+}
+let rows: Row[] = [];
+const leftOf = ({ key, need }: { key: string; need: number }) => Math.max(0, need - (have.get(key) ?? 0));
+
+function setHave(key: string, n: number) {
+  if (n > 0) have.set(key, n);
+  else have.delete(key);
+  store.set("have", JSON.stringify(Object.fromEntries(have)));
+  rows.find((row) => row.key === key)?.paint();
+  paintProgress();
+}
+
+function paintProgress() {
+  const done = rows.filter((row) => !leftOf(row)).length;
+  $("done").textContent = rows.length ? `${done} of ${rows.length} done` : "";
+  $("reset").hidden = !rows.some(({ key }) => have.has(key));
+}
+
+let ids = 0;
+function row(key: string, need: number): Row {
+  const id = itemOf(key);
+  const node = make("li", "row");
+  const tick = make("input") as HTMLInputElement;
+  tick.type = "checkbox";
+  tick.id = `have-${++ids}`;
+  const label = make("label", "", nameOf(key)) as HTMLLabelElement;
+  label.htmlFor = tick.id;
+  const how = make("p", "how");
+  const needed = make("p", "need", number(need));
+
+  // Big amounts step by the stack, and the buttons say so.
+  const size = stackSize(id);
+  const step = need > size ? size : 1;
+  const amount = make("input") as HTMLInputElement;
+  amount.type = "text";
+  amount.inputMode = "numeric";
+  amount.placeholder = "0";
+  amount.setAttribute("aria-label", `${nameOf(key)}: how many you have`);
+  const button = (sign: string, by: number) => {
+    const b = make("button", "", step > 1 ? `${sign}${step}` : sign) as HTMLButtonElement;
+    b.type = "button";
+    b.setAttribute("aria-label", `${nameOf(key)}: ${by > 0 ? "add" : "take away"} ${step}`);
+    b.onclick = () => {
+      const now = have.get(key) ?? 0;
+      setHave(key, by > 0 ? Math.max(now, Math.min(need, now + by)) : Math.max(0, now + by));
+    };
+    return b;
+  };
+  const stepper = make("div", "have");
+  stepper.append(button("−", -step), amount, button("+", step));
+
+  const left = make("p", "left");
+  let before = 0; // unticking goes back to the amount from before the tick
+  tick.onchange = () => {
+    if (tick.checked) before = have.get(key) ?? 0;
+    setHave(key, tick.checked ? need : before < need ? before : 0);
+  };
+  amount.oninput = () => setHave(key, Number(amount.value.replace(/\D/g, "").slice(0, 7)));
+  amount.onblur = () => paint();
+
+  const paint = () => {
+    const now = have.get(key) ?? 0;
+    const missing = Math.max(0, need - now);
+    tick.checked = !missing;
+    node.classList.toggle("done", !missing);
+    // Don't fight someone who is halfway through typing.
+    if (document.activeElement !== amount) amount.value = now ? String(now) : "";
+    how.textContent = key === FUEL ? "for the furnace, 8 items to each" : hint(id, missing);
+    left.replaceChildren(make("strong", "", number(missing)), make("span", "", inStacks(missing, id)));
+  };
+  paint();
+  const words = make("div", "words");
+  words.append(label, how);
+  node.append(tick, words, needed, stepper, left);
+  return { key, need, node, paint };
+}
+
 function update() {
   const { lines, totals, wood } = parsePlan(text.value);
   result = resolve(totals, wood, stonecutter.checked);
@@ -71,22 +171,33 @@ function update() {
     );
   }
 
-  const cells = result.gather.map(({ id, count }, i) => material(id, count, item(id).look!, i === 0));
-  if (result.coal) {
-    const fuel = material("coal", result.coal, item("coal").look!, false);
-    fuel.querySelector("h3")!.textContent = "Coal for fuel";
-    cells.push(fuel);
-  }
-  $("materials").replaceChildren(...(cells.length ? cells : [make("li", "empty", "Nothing yet. Paste a build plan, or start from the sample.")]));
+  const lists = GROUPS.map(([source, title]) => {
+    const own = result.gather.filter(({ id }) => item(id).from === source).map(({ id, count }) => row(id, count));
+    if (source === "mine" && result.coal) own.push(row(FUEL, result.coal));
+    return { title, own };
+  }).filter(({ own }) => own.length);
+  rows = lists.flatMap(({ own }) => own);
+  $("materials").replaceChildren(
+    ...lists.map(({ title, own }) => {
+      const group = make("section");
+      const list = make("ul");
+      list.append(...own.map(({ node }) => node));
+      group.append(make("h3", "", title), list);
+      return group;
+    }),
+    ...(rows.length ? [] : [make("p", "empty", "Nothing yet. Paste a build plan, or start from the sample.")]),
+  );
+  paintProgress();
+  $("heads").hidden = !rows.length;
 
   const woodName = item(`${wood}_planks`).name.replace(" Planks", "").toLowerCase();
   const notes = [
-    result.coal && `Fuel is for ${number(result.smelted)} ${result.smelted === 1 ? "item" : "items"} in a furnace, 8 to each coal.`,
+    rows.some(({ key }) => item(itemOf(key)).mob) && "Mob counts are averages, without Looting.",
     result.usedAnyWood && `Parts that can be made of any wood are counted as ${woodName}.`,
   ].filter(Boolean);
   $("notes").hidden = !notes.length;
   $("notes").textContent = notes.join(" ");
-  $("copy").hidden = !cells.length;
+  $("copy").hidden = !rows.length;
   $("working").hidden = !result.steps.length;
   $("steps").replaceChildren(...result.steps.map(step));
 }
@@ -117,21 +228,6 @@ function reading(line: Reading, index: number): HTMLElement {
   return node;
 }
 
-function material(id: string, count: number, look: Look, lead: boolean): HTMLElement {
-  const cell = make("li", lead ? "lead" : "");
-  const { svg, chestsDrawn } = lead ? draw(count, id, look, 400, 250, 16) : draw(count, id, look, 190, 124, 12);
-  cell.innerHTML = svg; // Built from numbers and our own colours only.
-  const { chests } = pieces(count, id);
-  const words = make("div", "words");
-  words.append(
-    make("h3", "", item(id).name),
-    make("p", "count", number(count)),
-    make("p", "stacks", inStacks(count, id) + (chests > chestsDrawn ? ` (${chestsDrawn} chests drawn)` : "")),
-  );
-  cell.append(words);
-  return cell;
-}
-
 const VERBS: Record<How, string> = {
   craft: "Craft",
   cut: "Cut",
@@ -144,6 +240,7 @@ const VERBS: Record<How, string> = {
   dig: "Shovel",
   shear: "Shear",
   fill: "Fill",
+  build: "Build",
 };
 
 function step({ id, need, made, how, uses }: Step): HTMLElement {
@@ -188,13 +285,16 @@ $("clear").onclick = () => {
   setText("");
   text.focus();
 };
+$("reset").onclick = () => {
+  for (const { key } of rows) setHave(key, 0);
+};
+// Copies what is still left to get.
 $("copy").onclick = async () => {
-  const lines = result.gather.map(({ id, count }) => {
-    const stacks = inStacks(count, id);
-    return `${number(count)} ${item(id).name}${stacks ? ` (${stacks})` : ""}`;
+  const lines = rows.filter(leftOf).map((r) => {
+    const stacks = inStacks(leftOf(r), itemOf(r.key));
+    return `${number(leftOf(r))} ${nameOf(r.key)}${stacks ? ` (${stacks})` : ""}`;
   });
-  if (result.coal) lines.push(`${number(result.coal)} Coal for fuel`);
-  const copied = await navigator.clipboard.writeText(lines.join("\n")).then(
+  const copied = await navigator.clipboard.writeText(lines.join("\n") || "Everything is gathered.").then(
     () => true,
     () => false,
   );
@@ -202,20 +302,6 @@ $("copy").onclick = async () => {
   setTimeout(() => ($("copy").textContent = "Copy list"), 1600);
 };
 
-document.body.insertAdjacentHTML("beforeend", hatches());
-const blank: Look = { hatch: "stone", colours: ["#f4f8f7", "#d3e4e8"] };
-$("scale").replaceChildren(
-  ...([[1, "1 block", "1 × 1 × 1"], [64, "1 stack", "4 × 4 × 4"], [1728, "1 chest", "12 × 12 × 12"]] as const).map(([count, label, size]) => {
-    const key = make("li");
-    const span = Math.cbrt(count) * 4.6;
-    key.innerHTML = draw(count, "stone", blank, span * 1.74, span * 2.02, 4.6, false).svg;
-    key.querySelector("svg")!.style.width = `${span * 1.74}px`;
-    const words = make("p", "", label);
-    words.append(make("span", "", size));
-    key.append(words);
-    return key;
-  }),
-);
 $("edition").textContent = `Recipes from Minecraft: Java Edition ${VERSION}.`;
 stonecutter.checked = store.get("stonecutter") !== "no";
 text.value = store.get("plan") ?? SAMPLE;

@@ -9,7 +9,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { PNG } from "pngjs";
 
 const VERSION = "26.4.1";
 const CACHE = path.resolve(".cache", VERSION);
@@ -32,10 +31,9 @@ const recipes = await json("summary", "data/recipe/data.min.json");
 const tags = await json("summary", "data/tag/item/data.min.json");
 const registries = await json("summary", "registries/data.min.json");
 const components = await json("summary", "item_components/data.min.json");
-const models = await json("summary", "assets/model/data.min.json");
+const loot = await json("summary", "data/loot_table/data.min.json");
+const blockTags = await json("summary", "data/tag/block/data.min.json");
 const lang = await json("assets", "assets/minecraft/lang/en_us.json");
-const atlas = PNG.sync.read(await download("atlas", "all/atlas.png"));
-const atlasMap = await json("atlas", "all/data.min.json");
 
 const bare = (id) => id.replace("minecraft:", "");
 const HIDDEN = /^(air|.*spawn_egg|debug_stick|knowledge_book|test_.*|structure_void)$/;
@@ -236,75 +234,199 @@ function cost(id, trail = []) {
 }
 for (const id of itemIds) cost(id);
 
-// -------------------------------------------------------------------- looks
+// ----------------------------------------------------------- where it's from
 
-// How to draw each gathered thing: a hatch, and a top and side colour averaged
-// from its texture. The textures themselves are not used on the site.
-const COLOURS = {
-  grass_block: ["#7da453", "#866043"],
-  vine: ["#5c8a3a"],
-  lily_pad: ["#3f7a34"],
-  magma_block: ["#8e3f20"],
-  short_grass: ["#7da453"],
-  tall_grass: ["#7da453"],
-  fern: ["#6d9a4c"],
-  large_fern: ["#6d9a4c"],
+// The usual mob for each drop. How many it takes is worked out from the game's
+// loot tables: the average for a plain kill, without Looting.
+const KILL = {
+  bone: "skeleton",
+  string: "spider",
+  spider_eye: "spider",
+  gunpowder: "creeper",
+  rotten_flesh: "zombie",
+  ender_pearl: "enderman",
+  slime_ball: "slime",
+  blaze_rod: "blaze",
+  breeze_rod: "breeze",
+  ghast_tear: "ghast",
+  phantom_membrane: "phantom",
+  shulker_shell: "shulker",
+  wither_skeleton_skull: "wither_skeleton",
+  prismarine_shard: "guardian",
+  prismarine_crystals: "guardian",
+  wet_sponge: "elder_guardian",
+  totem_of_undying: "evoker",
+  ice_ball: "frostbite",
+  leather: "cow",
+  beef: "cow",
+  porkchop: "pig",
+  mutton: "sheep",
+  chicken: "chicken",
+  feather: "chicken",
+  rabbit: "rabbit",
+  rabbit_hide: "rabbit",
+  rabbit_foot: "rabbit",
+  ink_sac: "squid",
+  glow_ink_sac: "glow_squid",
+  cod: "cod",
+  salmon: "salmon",
+  pufferfish: "pufferfish",
+  tropical_fish: "tropical_fish",
 };
-const LEAF_TINT = { spruce: "#5d8060", birch: "#7c9a55", mangrove: "#7f9c3c" };
+// From living mobs, or by some other route than a loot table.
+const MOBS = {
+  white_wool: { act: "shear", mob: "sheep", each: average("shearing/sheep/white", "white_wool") },
+  armadillo_scute: { act: "brush", mob: "armadillo", each: average("brush/armadillo", "armadillo_scute") },
+  nether_star: { act: "kill", mob: "wither", each: 1 },
+  egg: { where: "laid by chickens" },
+  brown_egg: { where: "laid by chickens in warm biomes" },
+  blue_egg: { where: "laid by chickens in cold biomes" },
+  milk_bucket: { where: "from cows, with a bucket" },
+  turtle_scute: { where: "from baby turtles as they grow up" },
+  turtle_egg: { where: "laid by turtles" },
+  nautilus_shell: { where: "fished up, or a rare nautilus drop" },
+  ochre_froglight: { where: "when a frog eats a small magma cube" },
+  verdant_froglight: { where: "when a frog eats a small magma cube" },
+  pearlescent_froglight: { where: "when a frog eats a small magma cube" },
+};
 
-const { width, height } = atlas;
-function average(texture) {
-  const box = atlasMap[texture] ?? atlasMap[`minecraft:${texture}`];
-  if (!box) return null;
-  // Older atlases store fractions, newer ones store pixels.
-  const scale = box.every((v) => v <= 1) ? width : 1;
-  const [x, y, w, h] = box.map((v) => Math.round(v * scale));
-  const sum = [0, 0, 0];
-  let n = 0;
-  for (let py = y; py < Math.min(y + h, y + w, height); py++) {
-    for (let px = x; px < x + w; px++) {
-      const i = (py * width + px) * 4;
-      if (atlas.data[i + 3] < 128) continue;
-      for (let c = 0; c < 3; c++) sum[c] += atlas.data[i + c] ** 2;
-      n++;
+/** The average number of an item in one roll of a loot table. */
+function average(table, id) {
+  const list = (x) => (x === undefined ? [] : Array.isArray(x) ? x : [x]);
+  const number = (n) => {
+    if (typeof n === "number") return n;
+    if (bare(n.type) !== "uniform") throw new Error(`${table}: number ${n.type}`);
+    // Counts are whole and never below 0, so "-1 to 1" averages a third.
+    let sum = 0;
+    for (let i = n.min; i <= n.max; i++) sum += Math.max(0, i);
+    return sum / (n.max - n.min + 1);
+  };
+  const chance = (c) => {
+    switch (bare(c.type)) {
+      case "random_chance":
+        return c.chance;
+      case "random_chance_with_enchanted_bonus":
+        return c.unenchanted_chance;
+      case "inverted":
+        return 1 - chance(c.term);
+      case "all_of":
+        return c.terms.reduce((p, term) => p * chance(term), 1);
+      case "damage_source_properties": // killed by a frog, a skeleton's arrow and so on
+        return 0;
+      case "killed_by_player":
+      case "entity_properties": // only small slimes drop slime
+        return 1;
+      default:
+        throw new Error(`${table}: condition ${c.type}`);
+    }
+  };
+  const chances = (x) => list(x.condition ?? x.conditions).reduce((p, c) => p * chance(c), 1);
+
+  const found = loot[table];
+  if (!found) throw new Error(`No loot table ${table}`);
+  let total = 0;
+  for (const pool of found.pools) {
+    // Entries whose condition can't be met drop out before the pool is drawn.
+    const drawn = pool.entries.filter((e) => e.name !== `minecraft:${id}` || chances(e) > 0);
+    const weights = drawn.reduce((sum, e) => sum + (e.weight ?? 1), 0);
+    for (const entry of drawn) {
+      if (entry.name !== `minecraft:${id}`) continue;
+      const set = list(entry.modifier ?? entry.functions).find((m) => bare(m.type ?? m.function) === "set_count");
+      const share = (entry.weight ?? 1) / weights;
+      total += number(pool.rolls) * share * chances(pool) * chances(entry) * (set ? number(set.count) : 1);
     }
   }
-  if (!n) return null;
-  return `#${sum.map((v) => Math.round(Math.sqrt(v / n)).toString(16).padStart(2, "0")).join("")}`;
+  if (!total) throw new Error(`${table} never gives ${id}`);
+  return Math.round(total * 10000) / 10000;
 }
 
-function isCube(id) {
-  if (id === "grass_block") return true;
-  for (let name = `block/${id}`; name; ) {
-    if (/^block\/(cube|leaves|cube_.*)$/.test(name)) return true;
-    const model = models[name];
-    name = model?.parent && bare(model.parent);
-  }
-  return false;
+// Where to look for the plants and other things that recipes ask for.
+const WHERE = {
+  sugar_cane: "beside water",
+  cactus: "in deserts",
+  bamboo: "in jungles",
+  cocoa_beans: "on jungle trees",
+  melon: "in jungles",
+  vine: "in jungles and swamps",
+  lily_pad: "in swamps",
+  blue_orchid: "in swamps",
+  kelp: "in oceans",
+  sea_pickle: "in warm oceans",
+  poppy: "in grassland",
+  dandelion: "in grassland",
+  oxeye_daisy: "in grassland",
+  allium: "in flower forests",
+  lily_of_the_valley: "in forests",
+  sweet_berries: "in taigas",
+  glow_berries: "in lush caves",
+  moss_block: "in lush caves",
+  mangrove_roots: "in mangrove swamps",
+  pale_moss_block: "in pale gardens",
+  resin_clump: "in pale gardens",
+  brown_mushroom: "in dark places and swamps",
+  red_mushroom: "in dark places and swamps",
+  nether_wart: "in Nether fortresses",
+  crimson_fungus: "in crimson forests",
+  warped_fungus: "in warped forests",
+  chorus_fruit: "on the outer End islands",
+  wheat: "grown from seeds",
+  carrot: "in village farms",
+  potato: "in village farms",
+  beetroot: "in village farms",
+  apple: "from oak leaves",
+  honeycomb: "3 from each full bee nest",
+  honey_bottle: "1 from each full bee nest",
+};
+
+// Things the rules below would put in the wrong group.
+const GROUP = {
+  glowstone_dust: "mine",
+  cobweb: "mine",
+  sculk: "mine",
+  sculk_vein: "mine",
+  sculk_sensor: "mine",
+  sculk_catalyst: "mine",
+  sculk_shrieker: "mine",
+  ...Object.fromEntries(
+    `bell heavy_core dragon_egg end_portal_frame spawner trial_spawner vault sniffer_egg
+     copper_golem_statue reinforced_deepslate barrier bedrock light jigsaw command_block
+     chain_command_block repeating_command_block structure_block petrified_oak_slab`
+      .split(/\s+/)
+      .map((id) => [id, "find"]),
+  ),
+};
+
+const tagged = (tag) => new Set((blockTags[tag]?.values ?? []).flatMap((v) => (v.startsWith("#") ? [...tagged(bare(v.slice(1)))] : [bare(v)])));
+const dug = new Set([...tagged("mineable/pickaxe"), ...tagged("mineable/shovel")]);
+const droppedBy = {}; // item -> blocks that drop it
+for (const [table, contents] of Object.entries(loot)) {
+  if (!table.startsWith("blocks/")) continue;
+  JSON.stringify(contents, (k, v) => {
+    if (k === "name" && typeof v === "string") (droppedBy[bare(v)] ??= []).push(table.slice("blocks/".length));
+    return v;
+  });
 }
 
-const HATCHES = [
-  ["wood", /(_log|_stem|_wood|hyphae|_planks|bamboo_block|mangrove_roots)$/],
-  ["leaf", /leaves|vine|moss|kelp|grass|fern|cactus|sugar_cane|bamboo|wheat|sapling|azalea|poppy|dandelion|tulip|flower|orchid|allium|bush|lily|cocoa|wart|mushroom|fungus|roots|coral|pumpkin|melon|seeds|berries|wool|honeycomb/],
-  ["sand", /sand$|gravel|dirt|clay|soul_s|mud|mycelium|podzol|nylium|dust|redstone|snow|grass_block|powder/],
-  ["metal", /^raw_|debris|ingot|nugget|copper|gold|iron/],
-  ["glass", /ice|glass|quartz|diamond|emerald|lapis|amethyst|prismarine|crystal|pearl|obsidian|shard/],
-];
-const hatch = (id) => (id === "grass_block" ? "sand" : (HATCHES.find(([, re]) => re.test(id))?.[0] ?? "stone"));
-
-function look(id) {
-  const leaf = id.match(/^(.+)_leaves$/)?.[1];
-  let colours = COLOURS[id];
-  if (!colours && leaf && !/cherry|azalea|pale|poplar/.test(leaf)) colours = [LEAF_TINT[leaf] ?? "#5f8f3c"];
-  if (!colours) {
-    const side = average(`block/${id}_side`) ?? average(`block/${id}`) ?? average(`item/${id}`);
-    const top = average(`block/${id}_top`) ?? average(`block/${id}`) ?? average(`item/${id}`);
-    colours = isCube(id) ? [top ?? side, side ?? top] : [average(`item/${id}`) ?? side ?? top];
-  }
-  colours = colours.map((c) => c ?? "#9a9a94");
-  if (colours[1] === colours[0]) colours = [colours[0]];
-  return { hatch: hatch(id), colours, ...(isCube(id) ? {} : { loose: 1 }) };
+function source(id) {
+  if (KILL[id]) return { from: "mobs", mob: { act: "kill", mob: KILL[id], each: average(`entities/${KILL[id]}`, id) } };
+  if (MOBS[id]) return MOBS[id].mob ? { from: "mobs", mob: MOBS[id] } : { from: "mobs", ...MOBS[id] };
+  if (GROUP[id]) return { from: GROUP[id] };
+  if (/_(head|skull)$/.test(id)) return { from: "find" };
+  if (/_log$|(crimson|warped)_stem$/.test(id)) return { from: "chop" };
+  const where = WHERE[id] ? { where: WHERE[id] } : {};
+  if (blocks.has(id)) return { from: dug.has(id) ? "mine" : "forage", ...where };
+  if (droppedBy[id]) return { from: droppedBy[id].some((block) => dug.has(block)) ? "mine" : "forage", ...where };
+  return { from: where.where ? "forage" : "find", ...where };
 }
+
+// Mobs can be in a plan too: "4 cows", "1 iron golem". Some are built from blocks.
+const BUILT = {
+  iron_golem: { iron_block: 4, carved_pumpkin: 1 },
+  snow_golem: { snow_block: 2, carved_pumpkin: 1 },
+  copper_golem: { copper_block: 1, carved_pumpkin: 1 },
+  wither: { soul_sand: 4, wither_skeleton_skull: 3 },
+};
+const mobIds = registries.item.map(bare).filter((id) => id.endsWith("_spawn_egg")).map((id) => id.slice(0, -"_spawn_egg".length));
 
 // ------------------------------------------------------------------- output
 
@@ -321,14 +443,21 @@ for (const id of itemIds) {
     name,
     ...(stack !== 64 ? { stack } : {}),
     ...(blocks.has(id) ? { block: 1 } : {}),
-    ...(chosen[id] ? { make: slim(chosen[id]) } : {}),
+    ...(chosen[id] ? { make: slim(chosen[id]) } : source(id)),
     ...(bestCut[id] ? { cut: slim(bestCut[id]) } : {}),
-    ...(chosen[id] ? {} : { look: look(id) }),
+  };
+}
+for (const id of mobIds) {
+  out[`mob/${id}`] = {
+    name: lang[`entity.minecraft.${id}`],
+    stack: 1,
+    ...(BUILT[id] ? { make: { how: "build", needs: BUILT[id] } } : { from: "mobs", where: "to bring to the build" }),
   };
 }
 
 const lines = Object.entries(out).map(([id, item]) => `    ${JSON.stringify(id)}: ${JSON.stringify(item)}`);
 fs.writeFileSync(OUT, `{\n  "version": "${VERSION}",\n  "items": {\n${lines.join(",\n")}\n  }\n}\n`);
 
-const gathered = Object.values(out).filter((i) => !i.make).length;
-console.log(`${lines.length} items, ${lines.length - gathered} made, ${gathered} gathered, ${Object.keys(bestCut).length} cuttable`);
+const groups = Object.groupBy(Object.entries(out).filter(([, i]) => !i.make), ([, i]) => i.from);
+console.log(`${lines.length} items, ${Object.keys(bestCut).length} cuttable`);
+for (const [group, members] of Object.entries(groups)) console.log(`  ${group}: ${members.length}`);

@@ -12,11 +12,8 @@
   <body>
     <main class="sheet">
       <header class="title-block">
-        <div class="name">
-          <h1>Blockulator</h1>
-          <p>Paste a Minecraft build plan. Get what to mine, chop and farm for it.</p>
-        </div>
-        <ul class="scale" id="scale" aria-label="How amounts are drawn"></ul>
+        <h1>Blockulator</h1>
+        <p>Paste a Minecraft build plan. Get what to mine, chop, forage and hunt for it.</p>
       </header>
 
       <section class="plan" aria-labelledby="plan-title">
@@ -36,6 +33,7 @@
             <div><dt>Sizes</dt><dd>9x7 oak plank floor</dd></div>
             <div><dt>Four walls</dt><dd>walls 12x8 cobblestone</dd></div>
             <div><dt>Walls around a floor</dt><dd>walls 11x9x4 stone bricks</dd></div>
+            <div><dt>Mobs</dt><dd>4 cows, 1 iron golem</dd></div>
             <div><dt>Litematica</dt><dd>a material list, saved as text or CSV</dd></div>
           </dl>
         </div>
@@ -44,11 +42,14 @@
       <section class="gather" aria-labelledby="gather-title">
         <div class="bar">
           <h2 id="gather-title">To gather</h2>
+          <p id="done" role="status"></p>
           <label><input type="checkbox" id="stonecutter" checked /> Stonecutter</label>
+          <button type="button" id="reset">Reset what I have</button>
           <button type="button" id="copy">Copy list</button>
         </div>
         <p class="unread" id="unread" role="status" hidden></p>
-        <ul class="materials" id="materials"></ul>
+        <div class="heads" id="heads" aria-hidden="true"><span>Need</span><span>Have</span><span>Left</span></div>
+        <div id="materials"></div>
         <p class="notes" id="notes" hidden></p>
         <details id="working">
           <summary>Show the working</summary>

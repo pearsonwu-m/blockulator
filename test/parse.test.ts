@@ -54,6 +54,27 @@ describe("written lists", () => {
   ])("%s", (line, expected) => expect(got(line)).toBe(expected));
 });
 
+describe("mobs and foraging", () => {
+  test.each([
+    ["4 cows", "4 mob/cow"],
+    ["2x villagers", "2 mob/villager"],
+    ["3 zombies", "3 mob/zombie"],
+    ["2 wolves", "2 mob/wolf"],
+    ["1 enderman", "1 mob/enderman"],
+    ["5 chickens", "5 mob/chicken"],
+    ["5 raw chicken", "5 chicken"],
+    ["10 cod", "10 cod"],
+    ["an iron golem", "1 mob/iron_golem"],
+    ["20 poppies", "20 poppy"],
+    ["2 stacks of sugar cane", "128 sugar_cane"],
+    ["12 sweet berries", "12 sweet_berries"],
+    ["30 mushrooms", "30 brown_mushroom"],
+    ["1 stack leather", "64 leather"],
+    ["9 bones, 4 string", "9 bone, 4 string"],
+    ["16 feathers", "16 feather"],
+  ])("%s", (line, expected) => expect(got(line)).toBe(expected));
+});
+
 describe("dimensions", () => {
   test.each([
     ["9x9 oak plank floor", "81 oak_planks"],
@@ -119,13 +140,13 @@ describe("Litematica exports", () => {
 
 describe("what can't be read is flagged, not guessed", () => {
   test.each([
-    ["64 oak stiars", "Block not known"],
+    ["64 oak stiars", "Name not known"],
     ["oak stairs", "No amount"],
     ["81 oak planks 9x9", "An amount and a size"],
-    ["10-12 torches", "Block not known"],
+    ["10-12 torches", "Name not known"],
     ["12x8 walls minus 6 cobblestone", "An amount and a size"],
-    ["circle radius 5 stone", "Block not known"],
-    ["2 stacks minus 5 glass", "Block not known"],
+    ["circle radius 5 stone", "Name not known"],
+    ["2 stacks minus 5 glass", "Name not known"],
     ["3 beds", "Which colour?"],
     ["0 glass", "The amount is 0"],
   ])("%s", (line, reason) => expect(read(line)).toMatchObject({ kind: "unread", reason }));
