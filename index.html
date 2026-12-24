@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Blockulator</title>
+    <meta name="description" content="Paste a Minecraft build plan and get the raw materials to gather for it." />
+    <meta name="theme-color" content="#e9efed" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <main class="sheet">
+      <header class="title-block">
+        <div class="name">
+          <h1>Blockulator</h1>
+          <p>Paste a Minecraft build plan. Get what to mine, chop and farm for it.</p>
+        </div>
+        <ul class="scale" id="scale" aria-label="How amounts are drawn"></ul>
+      </header>
+
+      <section class="plan" aria-labelledby="plan-title">
+        <div class="bar">
+          <h2 id="plan-title">Build plan</h2>
+          <button type="button" id="sample">Sample</button>
+          <button type="button" id="clear">Clear</button>
+        </div>
+        <div class="lines">
+          <textarea id="text" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-labelledby="plan-title" aria-describedby="formats"></textarea>
+          <ol id="readings" aria-label="How each line was read"></ol>
+        </div>
+        <div class="formats" id="formats">
+          <h3>What it reads</h3>
+          <dl>
+            <div><dt>Amounts</dt><dd>3 stacks + 20 oak stairs</dd></div>
+            <div><dt>Sizes</dt><dd>9x7 oak plank floor</dd></div>
+            <div><dt>Four walls</dt><dd>walls 12x8 cobblestone</dd></div>
+            <div><dt>Walls around a floor</dt><dd>walls 11x9x4 stone bricks</dd></div>
+            <div><dt>Litematica</dt><dd>a material list, saved as text or CSV</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="gather" aria-labelledby="gather-title">
+        <div class="bar">
+          <h2 id="gather-title">To gather</h2>
+          <label><input type="checkbox" id="stonecutter" checked /> Stonecutter</label>
+          <button type="button" id="copy">Copy list</button>
+        </div>
+        <p class="unread" id="unread" role="status" hidden></p>
+        <ul class="materials" id="materials"></ul>
+        <p class="notes" id="notes" hidden></p>
+        <details id="working">
+          <summary>Show the working</summary>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Step</th><th>Makes</th><th>From</th></tr></thead>
+              <tbody id="steps"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <footer>
+        <p id="edition"></p>
+        <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+      </footer>
+    </main>
+    <script type="module" src="/src/ui/main.ts"></script>
+  </body>
+</html>
